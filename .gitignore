@@ -3,3 +3,6 @@ node_modules/
 # Runtime data — the server seeds a fresh copy on first start.
 bookmarks.json
 bookmarks.json.tmp
+
+# Runtime log from nohup/start.sh
+papabookmarks.log
