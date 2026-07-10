@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PapaBookmarks</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='48' fill='%235b6eea'/><text x='50' y='68' font-size='58' font-weight='bold' font-family='Arial,sans-serif' fill='white' text-anchor='middle'>PB</text></svg>">
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header>
+    <h1 class="brand"><span class="brand-papa">Papa</span><span class="brand-stuff">Bookmarks</span></h1>
+    <div class="actions">
+      <button id="theme-btn" class="icon-btn" title="Toggle light / dark mode">🌙</button>
+      <button id="add-btn" class="icon-btn" title="Add bookmark">+ Add</button>
+    </div>
+  </header>
+
+  <section class="toolbar">
+    <input id="search" class="search" type="search" placeholder="Search titles, URLs, notes…" autocomplete="off" />
+    <div id="tag-filters" class="tag-filters"></div>
+  </section>
+
+  <main>
+    <div id="grid" class="grid"></div>
+    <p id="empty" class="empty" hidden></p>
+  </main>
+
+  <div id="modal" class="modal-backdrop" hidden>
+    <form id="form" class="modal">
+      <h2 id="modal-title">Add bookmark</h2>
+
+      <label for="f-title">Title</label>
+      <input id="f-title" name="title" type="text" required autocomplete="off" />
+
+      <label for="f-url">URL</label>
+      <input id="f-url" name="url" type="text" required autocomplete="off" placeholder="example.com" />
+
+      <label for="f-tags">Tags <span class="hint">comma separated</span></label>
+      <input id="f-tags" name="tags" type="text" autocomplete="off" placeholder="media, papa" />
+
+      <label for="f-notes">Notes <span class="hint">optional</span></label>
+      <textarea id="f-notes" name="notes" rows="3"></textarea>
+
+      <p id="form-error" class="form-error" hidden></p>
+
+      <div class="modal-actions">
+        <button type="button" id="cancel-btn" class="icon-btn">Cancel</button>
+        <button type="submit" id="save-btn" class="icon-btn primary">Save</button>
+      </div>
+    </form>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
