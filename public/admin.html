@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PapaBookmarks Admin</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='48' fill='%235b6eea'/><text x='50' y='68' font-size='58' font-weight='bold' font-family='Arial,sans-serif' fill='white' text-anchor='middle'>PB</text></svg>">
+  <link rel="stylesheet" href="/style.css" />
+  <style>
+    .admin-wrap {
+      max-width: 700px;
+      margin: 0 auto;
+      padding: 20px 32px 60px;
+    }
+    .admin-card {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 24px;
+      margin-bottom: 20px;
+    }
+    .admin-card h2 {
+      margin: 0 0 16px;
+      font-size: 18px;
+    }
+    .admin-card h3 {
+      margin: 20px 0 10px;
+      font-size: 15px;
+      color: var(--text-muted);
+    }
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin-bottom: 14px;
+    }
+    .field label {
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+    .field input, .field select {
+      background: var(--inner-bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      color: var(--text);
+      font-size: 14px;
+      font-family: inherit;
+      transition: border-color 0.15s;
+    }
+    .field input:focus, .field select:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+    .field-row {
+      display: flex;
+      gap: 14px;
+    }
+    .field-row .field { flex: 1; }
+    .admin-actions {
+      display: flex;
+      gap: 10px;
+      margin-top: 16px;
+    }
+    .status-msg {
+      font-size: 13px;
+      margin-top: 10px;
+      padding: 8px 12px;
+      border-radius: 8px;
+    }
+    .status-msg.ok {
+      background: rgba(46, 160, 67, 0.15);
+      color: #3fb950;
+      border: 1px solid rgba(46, 160, 67, 0.3);
+    }
+    .status-msg.err {
+      background: rgba(214, 59, 59, 0.15);
+      color: var(--danger);
+      border: 1px solid rgba(214, 59, 59, 0.3);
+    }
+    .log-box {
+      background: var(--inner-bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      font-family: monospace;
+      font-size: 12px;
+      color: var(--text-muted);
+      max-height: 200px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .stat-card {
+      background: var(--inner-bg);
+      border: 1px solid var(--inner-border);
+      border-radius: 10px;
+      padding: 14px;
+      text-align: center;
+    }
+    .stat-val {
+      font-size: 28px;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .stat-label {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+    .info-list {
+      display: flex;
+      flex-direction: column;
+    }
+    .info-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 14px;
+    }
+    .info-row:last-child { border-bottom: none; }
+    .info-key { color: var(--text-muted); }
+    .info-val {
+      font-family: monospace;
+      color: var(--text);
+      text-align: right;
+      word-break: break-all;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1 class="brand"><span class="brand-papa">Papa</span><span class="brand-stuff">Bookmarks</span> <span style="font-weight:300;font-size:18px;opacity:0.6">Admin</span></h1>
+    <div class="actions">
+      <a href="/" class="icon-btn">Back to Bookmarks</a>
+      <button id="theme-btn" class="icon-btn">🌙</button>
+    </div>
+  </header>
+
+  <div class="admin-wrap">
+
+    <!-- System -->
+    <div class="admin-card">
+      <h2>System</h2>
+      <div class="info-list" id="info-list">
+        <div class="info-row"><span class="info-key">Version</span><span class="info-val" id="info-version">-</span></div>
+        <div class="info-row"><span class="info-key">Host</span><span class="info-val" id="info-host">-</span></div>
+        <div class="info-row"><span class="info-key">Port</span><span class="info-val" id="info-port">-</span></div>
+        <div class="info-row"><span class="info-key">Node</span><span class="info-val" id="info-node">-</span></div>
+        <div class="info-row"><span class="info-key">Platform</span><span class="info-val" id="info-platform">-</span></div>
+        <div class="info-row"><span class="info-key">Uptime</span><span class="info-val" id="info-uptime">-</span></div>
+      </div>
+    </div>
+
+    <!-- Stats -->
+    <div class="admin-card">
+      <h2>Overview</h2>
+      <div class="stats-grid" id="stats-grid">
+        <div class="stat-card"><div class="stat-val" id="stat-total">-</div><div class="stat-label">Bookmarks</div></div>
+        <div class="stat-card"><div class="stat-val" id="stat-sources">-</div><div class="stat-label">Sources</div></div>
+        <div class="stat-card"><div class="stat-val" id="stat-topics">-</div><div class="stat-label">Topics</div></div>
+        <div class="stat-card"><div class="stat-val" id="stat-tags">-</div><div class="stat-label">Tags</div></div>
+        <div class="stat-card"><div class="stat-val" id="stat-clicks">-</div><div class="stat-label">Total Clicks</div></div>
+        <div class="stat-card"><div class="stat-val" id="stat-trashed">-</div><div class="stat-label">In Trash</div></div>
+      </div>
+    </div>
+
+    <!-- Backup settings -->
+    <div class="admin-card">
+      <h2>Backup Settings</h2>
+
+      <div class="field">
+        <label for="cfg-dest">Export destination path</label>
+        <input id="cfg-dest" type="text" placeholder="/nas/Backup/Bookmarks" />
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label for="cfg-freq">Frequency</label>
+          <select id="cfg-freq">
+            <option value="hourly">Hourly</option>
+            <option value="daily">Daily</option>
+            <option value="weekly">Weekly</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="cfg-hour">Hour (0-23)</label>
+          <input id="cfg-hour" type="number" min="0" max="23" value="2" />
+        </div>
+        <div class="field">
+          <label for="cfg-minute">Minute (0-59)</label>
+          <input id="cfg-minute" type="number" min="0" max="59" value="0" />
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="cfg-keep">Keep exports for (days)</label>
+        <input id="cfg-keep" type="number" min="1" max="365" value="30" />
+      </div>
+
+      <div class="admin-actions">
+        <button id="save-config" class="icon-btn primary">Save Settings</button>
+        <button id="export-now" class="icon-btn">Export Now</button>
+      </div>
+
+      <div id="config-status" class="status-msg" hidden></div>
+    </div>
+
+    <!-- Export log -->
+    <div class="admin-card">
+      <h2>Export Log</h2>
+      <div id="export-log" class="log-box">Loading…</div>
+      <div class="admin-actions">
+        <button id="refresh-log" class="icon-btn">Refresh</button>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    const themeBtn = document.getElementById('theme-btn');
+
+    function applyTheme(theme) {
+      document.documentElement.dataset.theme = theme;
+      themeBtn.textContent = theme === 'light' ? '☀️' : '🌙';
+    }
+    applyTheme(localStorage.getItem('papabookmarks-theme') || 'dark');
+    themeBtn.addEventListener('click', () => {
+      const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+      applyTheme(next);
+      localStorage.setItem('papabookmarks-theme', next);
+    });
+
+    async function api(method, url, body) {
+      const res = await fetch(url, {
+        method,
+        headers: body ? { 'Content-Type': 'application/json' } : undefined,
+        body: body ? JSON.stringify(body) : undefined
+      });
+      return res.json();
+    }
+
+    function showStatus(msg, ok) {
+      const el = document.getElementById('config-status');
+      el.textContent = msg;
+      el.className = 'status-msg ' + (ok ? 'ok' : 'err');
+      el.hidden = false;
+      setTimeout(() => { el.hidden = true; }, 5000);
+    }
+
+    function formatUptime(seconds) {
+      const d = Math.floor(seconds / 86400);
+      const h = Math.floor((seconds % 86400) / 3600);
+      const m = Math.floor((seconds % 3600) / 60);
+      const parts = [];
+      if (d) parts.push(d + 'd');
+      if (h) parts.push(h + 'h');
+      parts.push(m + 'm');
+      return parts.join(' ');
+    }
+
+    // Load system info + stats
+    async function loadInfo() {
+      const info = await api('GET', '/api/admin/info');
+
+      document.getElementById('info-version').textContent = 'v' + info.version;
+      document.getElementById('info-host').textContent = info.host + ':' + info.port;
+      document.getElementById('info-port').textContent = info.port;
+      document.getElementById('info-node').textContent = info.node;
+      document.getElementById('info-platform').textContent = info.platform;
+      document.getElementById('info-uptime').textContent =
+        formatUptime(info.uptimeSeconds) + ' (since ' + info.startedAt.slice(0, 16).replace('T', ' ') + ')';
+
+      const s = info.stats;
+      document.getElementById('stat-total').textContent = s.bookmarks;
+      document.getElementById('stat-sources').textContent = s.sources;
+      document.getElementById('stat-topics').textContent = s.topics;
+      document.getElementById('stat-tags').textContent = s.tags;
+      document.getElementById('stat-clicks').textContent = s.clicks;
+      document.getElementById('stat-trashed').textContent = s.trashed;
+    }
+
+    // Load config
+    async function loadConfig() {
+      const cfg = await api('GET', '/api/admin/config');
+      document.getElementById('cfg-dest').value = cfg.destination || '';
+      document.getElementById('cfg-freq').value = cfg.frequency || 'daily';
+      document.getElementById('cfg-hour').value = cfg.cron_hour ?? 2;
+      document.getElementById('cfg-minute').value = cfg.cron_minute ?? 0;
+      document.getElementById('cfg-keep').value = cfg.keep_days ?? 30;
+    }
+
+    // Save config
+    document.getElementById('save-config').addEventListener('click', async () => {
+      const cfg = {
+        destination: document.getElementById('cfg-dest').value,
+        frequency: document.getElementById('cfg-freq').value,
+        cron_hour: parseInt(document.getElementById('cfg-hour').value, 10),
+        cron_minute: parseInt(document.getElementById('cfg-minute').value, 10),
+        keep_days: parseInt(document.getElementById('cfg-keep').value, 10),
+      };
+      const result = await api('POST', '/api/admin/config', cfg);
+      if (result.cronWarning) {
+        showStatus(result.cronWarning, false);
+      } else {
+        showStatus('Settings saved. Cron job updated.', true);
+      }
+    });
+
+    // Export now
+    document.getElementById('export-now').addEventListener('click', async () => {
+      const btn = document.getElementById('export-now');
+      btn.disabled = true;
+      btn.textContent = 'Exporting…';
+      try {
+        const result = await api('POST', '/api/admin/export-now');
+        showStatus(result.ok ? result.output : result.error, result.ok);
+        loadLog();
+      } catch (err) {
+        showStatus(err.message, false);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Export Now';
+      }
+    });
+
+    // Log
+    async function loadLog() {
+      const result = await api('GET', '/api/admin/export-log');
+      document.getElementById('export-log').textContent = result.log || 'No export log yet.';
+    }
+    document.getElementById('refresh-log').addEventListener('click', loadLog);
+
+    loadInfo();
+    loadConfig();
+    loadLog();
+  </script>
+</body>
+</html>

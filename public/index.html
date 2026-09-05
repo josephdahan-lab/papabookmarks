@@ -11,6 +11,17 @@
   <header>
     <h1 class="brand"><span class="brand-papa">Papa</span><span class="brand-stuff">Bookmarks</span></h1>
     <div class="actions">
+      <button id="import-btn" class="icon-btn" title="Import bookmarks">Import</button>
+      <div class="dropdown">
+        <button id="export-btn" class="icon-btn" title="Export bookmarks">Export</button>
+        <div class="dropdown-menu" id="export-menu" hidden>
+          <a href="/api/export/csv">CSV</a>
+          <a href="/api/export/xlsx">Excel (.xlsx)</a>
+          <a href="/api/export/json">JSON</a>
+        </div>
+      </div>
+      <button id="trash-btn" class="icon-btn" title="View deleted bookmarks">Trash</button>
+      <a href="/admin.html" class="icon-btn" title="Admin console">Admin</a>
       <button id="theme-btn" class="icon-btn" title="Toggle light / dark mode">🌙</button>
       <button id="add-btn" class="icon-btn" title="Add bookmark">+ Add</button>
     </div>
@@ -18,11 +29,28 @@
 
   <section class="toolbar">
     <input id="search" class="search" type="search" placeholder="Search titles, URLs, notes…" autocomplete="off" />
-    <div id="tag-filters" class="tag-filters"></div>
+    <div class="filter-row">
+      <div id="filter-bar" class="filter-bar"></div>
+      <button id="filter-reset" class="filter-reset" hidden>Reset filters</button>
+    </div>
   </section>
 
   <main>
-    <div id="grid" class="grid"></div>
+    <table id="bookmark-table" class="bookmark-table">
+      <thead>
+        <tr>
+          <th class="sortable" data-sort="title">Name <span class="sort-arrow"></span></th>
+          <th>Description</th>
+          <th class="sortable" data-sort="date">Date Added <span class="sort-arrow"></span></th>
+          <th class="sortable" data-sort="source">Source <span class="sort-arrow"></span></th>
+          <th class="sortable" data-sort="clicks">Clicks <span class="sort-arrow"></span></th>
+          <th class="sortable" data-sort="topic">Topic <span class="sort-arrow"></span></th>
+          <th>Tags</th>
+          <th class="col-actions"></th>
+        </tr>
+      </thead>
+      <tbody id="table-body"></tbody>
+    </table>
     <p id="empty" class="empty" hidden></p>
   </main>
 
@@ -30,17 +58,23 @@
     <form id="form" class="modal">
       <h2 id="modal-title">Add bookmark</h2>
 
-      <label for="f-title">Title</label>
+      <label for="f-title">Name</label>
       <input id="f-title" name="title" type="text" required autocomplete="off" />
 
       <label for="f-url">URL</label>
       <input id="f-url" name="url" type="text" required autocomplete="off" placeholder="example.com" />
 
-      <label for="f-tags">Tags <span class="hint">comma separated</span></label>
-      <input id="f-tags" name="tags" type="text" autocomplete="off" placeholder="media, papa" />
+      <label for="f-notes">Description <span class="hint">optional</span></label>
+      <textarea id="f-notes" name="notes" rows="2"></textarea>
 
-      <label for="f-notes">Notes <span class="hint">optional</span></label>
-      <textarea id="f-notes" name="notes" rows="3"></textarea>
+      <label for="f-source">Source <span class="hint">auto-detected from URL if blank</span></label>
+      <input id="f-source" name="source" type="text" autocomplete="off" />
+
+      <label for="f-topic">Topic <span class="hint">auto-detected from URL if blank</span></label>
+      <input id="f-topic" name="topic" type="text" autocomplete="off" />
+
+      <label for="f-tags">Tags <span class="hint">comma separated, optional</span></label>
+      <input id="f-tags" name="tags" type="text" autocomplete="off" placeholder="media, papa" />
 
       <p id="form-error" class="form-error" hidden></p>
 
@@ -49,6 +83,65 @@
         <button type="submit" id="save-btn" class="icon-btn primary">Save</button>
       </div>
     </form>
+  </div>
+
+  <!-- Import modal -->
+  <div id="import-modal" class="modal-backdrop" hidden>
+    <div class="modal import-modal">
+      <h2>Import Bookmarks</h2>
+
+      <!-- Step 1: file upload -->
+      <div id="import-step-upload">
+        <p class="import-hint">Upload a CSV, XLS, or XLSX file. Each row becomes a bookmark.</p>
+        <input type="file" id="import-file" accept=".csv,.xls,.xlsx,.tsv" />
+        <div id="import-upload-error" class="form-error" hidden></div>
+      </div>
+
+      <!-- Step 2: column mapping + preview -->
+      <div id="import-step-map" hidden>
+        <p class="import-hint">Map your file columns to bookmark fields. Only Name and URL are required.</p>
+        <div class="import-mapping" id="import-mapping"></div>
+
+        <h3>Preview <span id="import-row-count" class="import-count"></span></h3>
+        <div class="import-preview-wrap">
+          <table class="import-preview-table" id="import-preview-table">
+            <thead><tr id="import-preview-head"></tr></thead>
+            <tbody id="import-preview-body"></tbody>
+          </table>
+        </div>
+        <div id="import-map-error" class="form-error" hidden></div>
+      </div>
+
+      <!-- Step 3: result -->
+      <div id="import-step-done" hidden>
+        <p id="import-result"></p>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" id="import-cancel" class="icon-btn">Cancel</button>
+        <button type="button" id="import-next" class="icon-btn primary" hidden>Import</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Trash modal -->
+  <div id="trash-modal" class="modal-backdrop" hidden>
+    <div class="modal">
+      <h2>Trash</h2>
+      <p class="import-hint">Deleted bookmarks land here. Restore them, or remove them for good.</p>
+      <div id="trash-list" class="trash-list"></div>
+      <p id="trash-empty" class="empty" hidden>Trash is empty.</p>
+      <div class="modal-actions">
+        <button type="button" id="trash-empty-btn" class="icon-btn">Empty trash</button>
+        <button type="button" id="trash-close" class="icon-btn primary">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Undo toast -->
+  <div id="toast" class="toast" hidden>
+    <span id="toast-msg"></span>
+    <button type="button" id="toast-action" class="toast-action" hidden>Undo</button>
   </div>
 
   <script src="/app.js"></script>
