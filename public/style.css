@@ -278,14 +278,19 @@ main {
   padding: 20px 32px 60px;
 }
 
+.table-scroll {
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+}
+
 .bookmark-table {
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
-  background: var(--bg-elev);
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  overflow: hidden;
 }
 
 .bookmark-table {
@@ -686,4 +691,37 @@ tr:hover .row-actions { opacity: 1; }
   .bookmark-table { font-size: 13px; }
   .col-desc, .col-source { display: none; }
   .row-actions { opacity: 1; }
+}
+
+@media (max-width: 640px) {
+  header {
+    padding: 16px 14px 8px;
+    gap: 8px 10px;
+  }
+  .brand { font-size: 21px; }
+  .actions { gap: 6px; }
+  .icon-btn {
+    padding: 6px 10px;
+    font-size: 13px;
+  }
+  .toolbar, main { padding-left: 14px; padding-right: 14px; }
+  .toolbar { padding-top: 10px; }
+
+  .col-date, .col-clicks, .col-topic { display: none; }
+
+  .bookmark-table { table-layout: auto; min-width: 480px; }
+  .bookmark-table thead th,
+  .bookmark-table td { padding: 9px 10px; }
+
+  .col-name a { display: inline-block; max-width: 46vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+
+  .col-actions { width: 40px; }
+  .mini-btn { width: 26px; height: 26px; font-size: 12px; }
+
+  .tag-pill { font-size: 10px; padding: 1px 7px; margin: 1px 2px 1px 0; }
+
+  .filter-toggle { padding: 5px 10px; font-size: 12px; }
+  .filter-menu { max-width: min(280px, 90vw); }
+
+  .modal { padding: 20px; }
 }

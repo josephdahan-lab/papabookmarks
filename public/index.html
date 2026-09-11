@@ -36,21 +36,23 @@
   </section>
 
   <main>
-    <table id="bookmark-table" class="bookmark-table">
-      <thead>
-        <tr>
-          <th class="sortable" data-sort="title">Name <span class="sort-arrow"></span></th>
-          <th>Description</th>
-          <th class="sortable" data-sort="date">Date Added <span class="sort-arrow"></span></th>
-          <th class="sortable" data-sort="source">Source <span class="sort-arrow"></span></th>
-          <th class="sortable" data-sort="clicks">Clicks <span class="sort-arrow"></span></th>
-          <th class="sortable" data-sort="topic">Topic <span class="sort-arrow"></span></th>
-          <th>Tags</th>
-          <th class="col-actions"></th>
-        </tr>
-      </thead>
-      <tbody id="table-body"></tbody>
-    </table>
+    <div class="table-scroll">
+      <table id="bookmark-table" class="bookmark-table">
+        <thead>
+          <tr>
+            <th class="sortable" data-sort="title">Name <span class="sort-arrow"></span></th>
+            <th>Description</th>
+            <th class="sortable" data-sort="date">Date Added <span class="sort-arrow"></span></th>
+            <th class="sortable" data-sort="source">Source <span class="sort-arrow"></span></th>
+            <th class="sortable" data-sort="clicks">Clicks <span class="sort-arrow"></span></th>
+            <th class="sortable" data-sort="topic">Topic <span class="sort-arrow"></span></th>
+            <th>Tags</th>
+            <th class="col-actions"></th>
+          </tr>
+        </thead>
+        <tbody id="table-body"></tbody>
+      </table>
+    </div>
     <p id="empty" class="empty" hidden></p>
   </main>
 
