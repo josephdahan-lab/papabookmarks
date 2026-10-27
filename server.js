@@ -99,10 +99,10 @@ const DEFAULT_BOOKMARKS = [
   {
     id: 'b1',
     title: 'PapaStuff',
-    url: 'http://hpenvy',
+    url: 'http://precision',
     tags: ['home', 'papa'],
     notes: 'App launcher / landing page',
-    source: 'hpenvy',
+    source: 'precision',
     topic: 'self-hosted',
     clicks: 0,
     createdAt: '2026-01-01T00:00:00.000Z'
