@@ -110,10 +110,10 @@ const DEFAULT_BOOKMARKS = [
   {
     id: 'b2',
     title: 'Immich',
-    url: 'http://hpenvy:2283',
+    url: 'http://precision:2283',
     tags: ['photos', 'papa'],
     notes: '',
-    source: 'hpenvy',
+    source: 'precision',
     topic: 'photos',
     clicks: 0,
     createdAt: '2026-01-01T00:00:00.000Z'
@@ -121,10 +121,10 @@ const DEFAULT_BOOKMARKS = [
   {
     id: 'b3',
     title: 'Jellyfin',
-    url: 'http://hpenvy:8096',
+    url: 'http://precision:8096',
     tags: ['media', 'papa'],
     notes: '',
-    source: 'hpenvy',
+    source: 'precision',
     topic: 'media',
     clicks: 0,
     createdAt: '2026-01-01T00:00:00.000Z'
