@@ -22,6 +22,56 @@ const fTags = document.getElementById('f-tags');
 let bookmarks = [];
 let editingId = null;
 
+/* ---------- quick paste parsing ----------
+ * Phone share sheets (e.g. Google "Share") copy entries like:
+ *   "Everett officers injured after cars rammed by stolen semi | FOX 13 Seattle https://share.google/K03FtTNuFGJn2JTn7"
+ * i.e. "<title> | <source> <url>". Pasting that into Name or URL auto-splits it.
+ */
+function parseQuickPaste(text) {
+  text = (text || '').trim();
+  const urlMatch = text.match(/https?:\/\/\S+/);
+  if (!urlMatch) return null;
+
+  const url = urlMatch[0];
+  const rest = (text.slice(0, urlMatch.index) + text.slice(urlMatch.index + url.length)).trim();
+  if (!rest) return null;
+
+  let title = rest;
+  let source = '';
+  const pipeIdx = rest.lastIndexOf('|');
+  if (pipeIdx !== -1) {
+    title = rest.slice(0, pipeIdx).trim();
+    source = rest.slice(pipeIdx + 1).trim();
+  }
+  if (!title) return null;
+
+  return { title, url, source };
+}
+
+function applyQuickPaste(parsed) {
+  fTitle.value = parsed.title;
+  fUrl.value = parsed.url;
+  if (parsed.source) fSource.value = parsed.source;
+  fNotes.focus();
+}
+
+function handleQuickPaste(event) {
+  const clipboard = event.clipboardData || window.clipboardData;
+  const parsed = clipboard && parseQuickPaste(clipboard.getData('text'));
+  if (!parsed) return; // no accessible clipboard text — fall back to the input listener below
+  event.preventDefault();
+  applyQuickPaste(parsed);
+}
+
+// Some mobile browsers don't expose clipboardData in the paste event. As a
+// fallback, once the browser's own paste lands, check whether the field now
+// holds our compound format and split it after the fact.
+function handleQuickPasteFallback(event) {
+  if (event.inputType !== 'insertFromPaste') return;
+  const parsed = parseQuickPaste(event.target.value);
+  if (parsed) applyQuickPaste(parsed);
+}
+
 /* ---------- column filters ---------- */
 
 const FILTER_COLS = [
@@ -604,6 +654,10 @@ trashEmptyBtn.addEventListener('click', async () => {
 
 addBtn.addEventListener('click', () => openModal(null));
 cancelBtn.addEventListener('click', closeModal);
+fTitle.addEventListener('paste', handleQuickPaste);
+fUrl.addEventListener('paste', handleQuickPaste);
+fTitle.addEventListener('input', handleQuickPasteFallback);
+fUrl.addEventListener('input', handleQuickPasteFallback);
 search.addEventListener('input', render);
 
 /* ---------- sorting ---------- */
@@ -869,21 +923,26 @@ function initColumnResize() {
 
     let startX, startW;
 
+    function beginResize(pageX) {
+      startX = pageX;
+      startW = th.offsetWidth;
+      handle.classList.add('active');
+    }
+
+    function resizeTo(pageX) {
+      const delta = pageX - startX;
+      const newW = Math.max(40, startW + delta);
+      th.style.width = newW + 'px';
+    }
+
     handle.addEventListener('mousedown', (e) => {
       e.preventDefault();
       e.stopPropagation();
-      startX = e.pageX;
-      startW = th.offsetWidth;
-      handle.classList.add('active');
+      beginResize(e.pageX);
       document.body.style.cursor = 'col-resize';
       document.body.style.userSelect = 'none';
 
-      function onMove(ev) {
-        const delta = ev.pageX - startX;
-        const newW = Math.max(40, startW + delta);
-        th.style.width = newW + 'px';
-      }
-
+      function onMove(ev) { resizeTo(ev.pageX); }
       function onUp() {
         handle.classList.remove('active');
         document.body.style.cursor = '';
@@ -895,6 +954,27 @@ function initColumnResize() {
       document.addEventListener('mousemove', onMove);
       document.addEventListener('mouseup', onUp);
     });
+
+    handle.addEventListener('touchstart', (e) => {
+      e.stopPropagation();
+      const touch = e.touches[0];
+      beginResize(touch.pageX);
+
+      function onMove(ev) {
+        ev.preventDefault(); // block page scroll while dragging a handle
+        resizeTo(ev.touches[0].pageX);
+      }
+      function onEnd() {
+        handle.classList.remove('active');
+        document.removeEventListener('touchmove', onMove);
+        document.removeEventListener('touchend', onEnd);
+        document.removeEventListener('touchcancel', onEnd);
+      }
+
+      document.addEventListener('touchmove', onMove, { passive: false });
+      document.addEventListener('touchend', onEnd);
+      document.addEventListener('touchcancel', onEnd);
+    }, { passive: true });
   });
 }
 

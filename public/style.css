@@ -291,11 +291,19 @@ main {
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
+  table-layout: fixed;
+  /* Sum of the default column widths below — forces horizontal scroll
+     instead of squeezing columns unreadably narrow on small screens. */
+  min-width: 1180px;
 }
 
-.bookmark-table {
-  table-layout: fixed;
-}
+.bookmark-table thead th.col-name    { width: 230px; }
+.bookmark-table thead th.col-desc    { width: 260px; }
+.bookmark-table thead th.col-date    { width: 130px; }
+.bookmark-table thead th.col-source  { width: 150px; }
+.bookmark-table thead th.col-clicks  { width: 90px; }
+.bookmark-table thead th.col-topic   { width: 130px; }
+.bookmark-table thead th.col-tags    { width: 160px; }
 
 .bookmark-table thead th {
   text-align: left;
@@ -321,12 +329,24 @@ main {
   width: 5px;
   cursor: col-resize;
   background: transparent;
-  transition: background 0.15s;
   z-index: 1;
 }
-.col-resize-handle:hover,
-.col-resize-handle.active {
+.col-resize-handle::after {
+  content: '';
+  position: absolute;
+  top: 22%;
+  bottom: 22%;
+  left: 50%;
+  width: 2px;
+  transform: translateX(-50%);
+  background: var(--border-strong);
+  border-radius: 1px;
+  transition: background 0.15s, width 0.15s;
+}
+.col-resize-handle:hover::after,
+.col-resize-handle.active::after {
   background: var(--accent);
+  width: 3px;
 }
 
 .bookmark-table thead th.sortable {
@@ -689,7 +709,6 @@ tr:hover .row-actions { opacity: 1; }
 @media (max-width: 800px) {
   header, .toolbar, main { padding-left: 18px; padding-right: 18px; }
   .bookmark-table { font-size: 13px; }
-  .col-desc, .col-source { display: none; }
   .row-actions { opacity: 1; }
 }
 
@@ -707,13 +726,13 @@ tr:hover .row-actions { opacity: 1; }
   .toolbar, main { padding-left: 14px; padding-right: 14px; }
   .toolbar { padding-top: 10px; }
 
-  .col-date, .col-clicks, .col-topic { display: none; }
-
-  .bookmark-table { table-layout: auto; min-width: 480px; }
   .bookmark-table thead th,
   .bookmark-table td { padding: 9px 10px; }
 
-  .col-name a { display: inline-block; max-width: 46vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+  /* Resize handles need a wider touch target than the 5px mouse hitbox.
+     Stays right:0 (not centered on the boundary) since the th clips
+     anything positioned outside its own box. */
+  .col-resize-handle { width: 18px; }
 
   .col-actions { width: 40px; }
   .mini-btn { width: 26px; height: 26px; font-size: 12px; }

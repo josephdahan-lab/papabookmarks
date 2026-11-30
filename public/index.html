@@ -40,13 +40,13 @@
       <table id="bookmark-table" class="bookmark-table">
         <thead>
           <tr>
-            <th class="sortable" data-sort="title">Name <span class="sort-arrow"></span></th>
-            <th>Description</th>
-            <th class="sortable" data-sort="date">Date Added <span class="sort-arrow"></span></th>
-            <th class="sortable" data-sort="source">Source <span class="sort-arrow"></span></th>
-            <th class="sortable" data-sort="clicks">Clicks <span class="sort-arrow"></span></th>
-            <th class="sortable" data-sort="topic">Topic <span class="sort-arrow"></span></th>
-            <th>Tags</th>
+            <th class="sortable col-name" data-sort="title">Name <span class="sort-arrow"></span></th>
+            <th class="col-desc">Description</th>
+            <th class="sortable col-date" data-sort="date">Date Added <span class="sort-arrow"></span></th>
+            <th class="sortable col-source" data-sort="source">Source <span class="sort-arrow"></span></th>
+            <th class="sortable col-clicks" data-sort="clicks">Clicks <span class="sort-arrow"></span></th>
+            <th class="sortable col-topic" data-sort="topic">Topic <span class="sort-arrow"></span></th>
+            <th class="col-tags">Tags</th>
             <th class="col-actions"></th>
           </tr>
         </thead>
@@ -60,7 +60,7 @@
     <form id="form" class="modal">
       <h2 id="modal-title">Add bookmark</h2>
 
-      <label for="f-title">Name</label>
+      <label for="f-title">Name <span class="hint">paste "Title | Source https://url" to auto-fill</span></label>
       <input id="f-title" name="title" type="text" required autocomplete="off" />
 
       <label for="f-url">URL</label>
