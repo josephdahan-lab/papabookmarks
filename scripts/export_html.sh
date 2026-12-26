@@ -7,7 +7,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 CONFIG_FILE="$PROJECT_DIR/export_config.json"
 
-API_URL="${PAPABOOKMARKS_URL:-http://localhost:6001}"
+BOOKMARKS_FILE="$PROJECT_DIR/bookmarks.json"   # read directly: works with the app or the login service down
 EXPORT_DIR="/nas/Backup/Bookmarks"
 KEEP_DAYS=30
 
@@ -18,17 +18,14 @@ fi
 
 mkdir -p "$EXPORT_DIR"
 
-BOOKMARKS=$(curl -sf "$API_URL/api/bookmarks") || {
-  echo "ERROR: could not fetch bookmarks from $API_URL" >&2
-  exit 1
-}
+[ -r "$BOOKMARKS_FILE" ] || { echo "ERROR: cannot read $BOOKMARKS_FILE" >&2; exit 1; }
 
 EXPORT_DATE=$(date '+%Y-%m-%d %H:%M')
 
-python3 - "$BOOKMARKS" "$EXPORT_DATE" <<'PYEOF' > "$EXPORT_DIR/bookmarks.html"
+python3 - "$BOOKMARKS_FILE" "$EXPORT_DATE" <<'PYEOF' > "$EXPORT_DIR/bookmarks.html.tmp"
 import json, sys, html
 
-bookmarks = json.loads(sys.argv[1])
+bookmarks = json.load(open(sys.argv[1], encoding='utf-8'))
 export_date = sys.argv[2]
 
 bookmarks.sort(key=lambda b: b.get('clicks', 0), reverse=True)
@@ -116,11 +113,13 @@ print(f'''<!DOCTYPE html>
 </html>''')
 PYEOF
 
+mv "$EXPORT_DIR/bookmarks.html.tmp" "$EXPORT_DIR/bookmarks.html"
+
 # Dated snapshot
 cp "$EXPORT_DIR/bookmarks.html" "$EXPORT_DIR/bookmarks_$(date '+%Y-%m-%d').html"
 
 # Prune old snapshots
-find "$EXPORT_DIR" -name 'bookmarks_*.html' -mtime +$KEEP_DAYS -delete 2>/dev/null || true
+find "$EXPORT_DIR" -name 'bookmarks_*.html' -mtime "+$KEEP_DAYS" -delete 2>/dev/null || true
 
-COUNT=$(echo "$BOOKMARKS" | python3 -c "import sys,json; print(len(json.load(sys.stdin)))")
+COUNT=$(python3 -c 'import sys,json; print(len(json.load(open(sys.argv[1]))))' "$BOOKMARKS_FILE")
 echo "$(date '+%Y-%m-%d %H:%M:%S') — Exported $COUNT bookmarks to $EXPORT_DIR"

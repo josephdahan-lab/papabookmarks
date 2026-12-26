@@ -5,7 +5,7 @@
 set -u
 
 PORT="${PORT:-6001}"
-URL="http://127.0.0.1:${PORT}/"
+URL="http://127.0.0.1:${PORT}/api/health"   # answers without a login
 SERVICE="papabookmarks.service"
 LOG="/home/joseph/papabookmarks/papabookmarks.log"
 RETRIES=3

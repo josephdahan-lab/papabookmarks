@@ -4,7 +4,8 @@ import os from 'os';
 import path from 'path';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
-import { execSync } from 'child_process';
+import { createRequire } from 'module';
+import { execFile, execFileSync } from 'child_process';
 import multer from 'multer';
 import XLSX from 'xlsx';
 
@@ -18,6 +19,19 @@ const BOOKMARKS_FILE = path.join(__dirname, 'bookmarks.json');
 const TRASH_FILE = path.join(__dirname, 'trash.json');
 const EXPORT_CONFIG_FILE = path.join(__dirname, 'export_config.json');
 const EXPORT_SCRIPT = path.join(__dirname, 'scripts', 'export_html.sh');
+
+// The shared login of all Papa apps (see github papalogin).
+const papa = createRequire(import.meta.url)('./papa-auth.cjs').create({
+  app: 'papabookmarks', version: VERSION,
+  view: [['POST', /^\/api\/bookmarks\/[^/]+\/click$/]],
+  manage: [['*', '/admin.html'], ['*', /^\/api\/admin\//]],
+  features: [
+    ['POST', '/api/bookmarks', 'Add a bookmark'], ['PUT', /^\/api\/bookmarks\/[^/]+$/, 'Edit a bookmark'],
+    ['POST', /^\/api\/bookmarks\/[^/]+\/click$/, 'Open a bookmark'], ['DELETE', /^\/api\/bookmarks\/[^/]+$/, 'Delete a bookmark'],
+    ['POST', '/api/import/commit', 'Import'], ['GET', /^\/api\/export\//, 'Export'],
+    ['POST', /^\/api\/trash\/[^/]+\/restore$/, 'Restore from the trash'], ['POST', '/api/admin/export-now', 'Back up now']
+  ]
+});
 
 const upload = multer({ dest: path.join(__dirname, '.uploads'), limits: { fileSize: 10 * 1024 * 1024 } });
 
@@ -187,12 +201,16 @@ function saveTrash(trash) {
   fs.renameSync(tmp, TRASH_FILE);
 }
 
+// Addresses a bookmark may have. "javascript:" and "data:" ones would run in the page of whoever clicks them.
+const SCHEMES = /^(https?|ftps?|sftp|ssh|smb|nfs|rtsp|vnc|rdp):$/;
+
 function normalizeUrl(raw) {
   const trimmed = String(raw || '').trim();
   if (!trimmed) return null;
   const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? trimmed : `http://${trimmed}`;
   try {
-    return new URL(withScheme).href;
+    const url = new URL(withScheme);
+    return SCHEMES.test(url.protocol) ? url.href : null;
   } catch {
     return null;
   }
@@ -262,16 +280,22 @@ function updateCron(config) {
   const marker = '# papabookmarks-export';
   const newLine = `${buildCronLine(config)} ${marker}`;
   let existing = '';
-  try { existing = execSync('crontab -l 2>/dev/null', { encoding: 'utf8' }); } catch {}
+  try { existing = execFileSync('crontab', ['-l'], { encoding: 'utf8', stdio: 'pipe', timeout: 10000 }); } catch (err) {
+    // Only an empty crontab may be replaced: any other error would wipe the jobs of the other apps.
+    if (!/no crontab for/i.test(String(err.stderr))) throw err;
+  }
   const lines = existing.split('\n').filter(l => !l.includes(marker));
   lines.push(newLine);
   const final = lines.filter(l => l.trim() !== '').join('\n') + '\n';
-  execSync(`echo ${JSON.stringify(final)} | crontab -`);
+  execFileSync('crontab', ['-'], { input: final, stdio: ['pipe', 'pipe', 'pipe'], timeout: 10000 });
 }
 
 /* ---------- Express ---------- */
 
 const app = express();
+app.disable('x-powered-by');
+app.use(papa.middleware);
+app.use('/api/import/commit', express.json({ limit: '10mb' })); // all rows of the imported file
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
@@ -377,7 +401,10 @@ app.post('/api/import/preview', upload.single('file'), (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'no file uploaded' });
 
   try {
-    const workbook = XLSX.readFile(req.file.path);
+    const file = fs.readFileSync(req.file.path);
+    // Excel files start with PK or D0 CF; anything else is text (CSV), where accents need to be read as UTF-8
+    const isExcel = file[0] === 0x50 && file[1] === 0x4b || file[0] === 0xd0 && file[1] === 0xcf;
+    const workbook = isExcel ? XLSX.read(file) : XLSX.read(file.toString('utf8'), { type: 'string' });
     const sheetName = workbook.SheetNames[0];
     const sheet = workbook.Sheets[sheetName];
     const rows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
@@ -398,7 +425,7 @@ app.post('/api/import/preview', upload.single('file'), (req, res) => {
 
 app.post('/api/import/commit', (req, res) => {
   const { rows, mapping } = req.body;
-  if (!rows || !mapping) return res.status(400).json({ error: 'rows and mapping are required' });
+  if (!Array.isArray(rows) || !mapping || typeof mapping !== 'object') return res.status(400).json({ error: 'rows and mapping are required' });
 
   const bookmarks = loadBookmarks();
   const existingUrls = new Set(bookmarks.map(b => b.url));
@@ -443,8 +470,7 @@ app.post('/api/import/commit', (req, res) => {
 
 /* ---------- Export ---------- */
 
-app.get('/api/export/csv', (req, res) => {
-  const bookmarks = loadBookmarks();
+function sheetOf(bookmarks) {
   const rows = bookmarks.map(b => ({
     Title: b.title,
     URL: b.url,
@@ -458,6 +484,11 @@ app.get('/api/export/csv', (req, res) => {
   const ws = XLSX.utils.json_to_sheet(rows);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Bookmarks');
+  return { ws, wb };
+}
+
+app.get('/api/export/csv', (req, res) => {
+  const { ws } = sheetOf(loadBookmarks());
   const csv = XLSX.utils.sheet_to_csv(ws);
   res.setHeader('Content-Type', 'text/csv');
   res.setHeader('Content-Disposition', 'attachment; filename="bookmarks.csv"');
@@ -465,20 +496,7 @@ app.get('/api/export/csv', (req, res) => {
 });
 
 app.get('/api/export/xlsx', (req, res) => {
-  const bookmarks = loadBookmarks();
-  const rows = bookmarks.map(b => ({
-    Title: b.title,
-    URL: b.url,
-    Description: b.notes || '',
-    Source: b.source || '',
-    Topic: b.topic || '',
-    Tags: (b.tags || []).join(', '),
-    Clicks: b.clicks || 0,
-    'Date Added': b.createdAt || ''
-  }));
-  const ws = XLSX.utils.json_to_sheet(rows);
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'Bookmarks');
+  const { wb } = sheetOf(loadBookmarks());
   const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   res.setHeader('Content-Disposition', 'attachment; filename="bookmarks.xlsx"');
@@ -527,12 +545,17 @@ app.get('/api/admin/config', (req, res) => {
 app.post('/api/admin/config', (req, res) => {
   const current = loadExportConfig();
   const updated = {
-    destination: String(req.body.destination || current.destination).trim(),
-    keep_days: parseInt(req.body.keep_days ?? current.keep_days, 10) || 30,
+    destination: path.normalize(String(req.body.destination || current.destination).trim()),
+    keep_days: Math.max(1, Math.min(3650, parseInt(req.body.keep_days ?? current.keep_days, 10) || 30)),
     frequency: ['daily', 'hourly', 'weekly'].includes(req.body.frequency) ? req.body.frequency : (current.frequency || 'daily'),
     cron_hour: Math.max(0, Math.min(23, parseInt(req.body.cron_hour ?? current.cron_hour ?? 2, 10))),
     cron_minute: Math.max(0, Math.min(59, parseInt(req.body.cron_minute ?? current.cron_minute ?? 0, 10))),
   };
+
+  if (!/^\/(nas|mnt|media|home)\/[^\0-\x1f'"`$\\]+$/.test(updated.destination)) {
+    return res.status(400).json({ error: 'The folder must be under /nas, /mnt, /media or /home.' });
+  }
+  if ([updated.cron_hour, updated.cron_minute].some(Number.isNaN)) return res.status(400).json({ error: 'This time can’t be used.' });
 
   saveExportConfig(updated);
 
@@ -546,12 +569,11 @@ app.post('/api/admin/config', (req, res) => {
 });
 
 app.post('/api/admin/export-now', (req, res) => {
-  try {
-    const output = execSync(`bash ${EXPORT_SCRIPT} 2>&1`, { encoding: 'utf8', timeout: 30000 });
-    res.json({ ok: true, output: output.trim() });
-  } catch (err) {
-    res.status(500).json({ error: err.stderr || err.message });
-  }
+  // not waiting for it with the Sync version: that would stop every other page meanwhile
+  execFile('bash', [EXPORT_SCRIPT], { encoding: 'utf8', timeout: 30000 }, (err, stdout, stderr) => {
+    if (err) return res.status(500).json({ error: stderr.trim() || err.message });
+    res.json({ ok: true, output: `${stdout}${stderr}`.trim() });
+  });
 });
 
 app.get('/api/admin/export-log', (req, res) => {
