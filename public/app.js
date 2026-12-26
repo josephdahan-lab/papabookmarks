@@ -447,11 +447,13 @@ function render() {
   const visible = visibleBookmarks();
   tableBody.replaceChildren(...visible.map(renderRow));
 
-  const filtering = search.value.trim() || anyFilterActive();
-  empty.hidden = visible.length > 0;
-  empty.textContent = filtering
-    ? 'No bookmarks match those filters.'
-    : 'No bookmarks yet. Hit + Add to create one.';
+  const none = bookmarks.length === 0;
+  document.getElementById('first').hidden = !none;
+  empty.hidden = none || visible.length > 0;
+  empty.textContent = 'No bookmarks match those filters.';
+  document.getElementById('export-btn').hidden = none;
+  document.querySelector('.toolbar').hidden = none;
+  document.getElementById('count-line').textContent = `${bookmarks.length} ${bookmarks.length === 1 ? 'bookmark' : 'bookmarks'}, only yours`;
 
   document.getElementById('bookmark-table').hidden = visible.length === 0;
 }
@@ -653,6 +655,9 @@ trashEmptyBtn.addEventListener('click', async () => {
 });
 
 addBtn.addEventListener('click', () => openModal(null));
+document.getElementById('first-add').addEventListener('click', () => openModal(null));
+document.getElementById('first-import').addEventListener('click', () => openImportModal());
+fetch('/papa-login/me').then(r => r.json()).then(me => { document.getElementById('admin-link').hidden = !(me.level === 'manage' || me.login === false); }).catch(() => {});
 cancelBtn.addEventListener('click', closeModal);
 fTitle.addEventListener('paste', handleQuickPaste);
 fUrl.addEventListener('paste', handleQuickPaste);
@@ -773,6 +778,7 @@ function openImportModal() {
   importNext.hidden = true;
   importUploadError.hidden = true;
   importMapError.hidden = true;
+  importCancel.textContent = 'Cancel';
   importModal.hidden = false;
 }
 
@@ -860,6 +866,9 @@ importFile.addEventListener('change', async () => {
     renderImportMapping(data.columns, guessed);
     renderImportPreview();
 
+    // the file of a browser needs no choosing of columns
+    importMapping.hidden = !!data.browser;
+    document.getElementById('import-map-hint').hidden = !!data.browser;
     importStepUpload.hidden = true;
     importStepMap.hidden = false;
     importNext.hidden = false;
@@ -888,7 +897,8 @@ importNext.addEventListener('click', async () => {
     });
     const result = await res.json();
     if (!res.ok) throw new Error(result.error);
-    importResult.textContent = `Imported ${result.imported} bookmark(s). ${result.skipped} skipped (duplicate or invalid). Total: ${result.total}.`;
+    importResult.textContent = `${result.imported} ${result.imported === 1 ? 'bookmark is' : 'bookmarks are'} in your list now.${result.skipped ? ` ${result.skipped} left out: they were already there, or have no web address.` : ''}`;
+    importCancel.textContent = 'Close';
 
     importStepMap.hidden = true;
     importNext.hidden = true;

@@ -21,7 +21,7 @@
         </div>
       </div>
       <button id="trash-btn" class="icon-btn" title="View deleted bookmarks">Trash</button>
-      <a href="/admin.html" class="icon-btn" title="Admin console">Admin</a>
+      <a href="/admin.html" id="admin-link" class="icon-btn" title="Admin console" hidden>Admin</a>
       <button id="theme-btn" class="icon-btn" title="Toggle light / dark mode">🌙</button>
       <button id="add-btn" class="icon-btn" title="Add bookmark">+ Add</button>
     </div>
@@ -33,6 +33,7 @@
       <div id="filter-bar" class="filter-bar"></div>
       <button id="filter-reset" class="filter-reset" hidden>Reset filters</button>
     </div>
+    <p id="count-line" class="count-line"></p>
   </section>
 
   <main>
@@ -54,6 +55,14 @@
       </table>
     </div>
     <p id="empty" class="empty" hidden></p>
+    <div id="first" class="empty first" hidden>
+      <h2>No bookmarks yet</h2>
+      <p>Links you save here are yours alone.</p>
+      <p class="first-actions">
+        <button type="button" id="first-add" class="icon-btn primary">Add the first one</button>
+        <button type="button" id="first-import" class="icon-btn">Bring them from my browser</button>
+      </p>
+    </div>
   </main>
 
   <div id="modal" class="modal-backdrop" hidden>
@@ -94,14 +103,20 @@
 
       <!-- Step 1: file upload -->
       <div id="import-step-upload">
-        <p class="import-hint">Upload a CSV, XLS, or XLSX file. Each row becomes a bookmark.</p>
-        <input type="file" id="import-file" accept=".csv,.xls,.xlsx,.tsv" />
+        <p class="import-hint">Choose the bookmarks file of your browser, or an Excel or CSV file.</p>
+        <details class="import-help">
+          <summary>How do I get the file from my browser?</summary>
+          <p><b>Chrome, Edge:</b> open the bookmark manager (Ctrl+Shift+O), then the menu with the three dots, “Export bookmarks”.</p>
+          <p><b>Firefox:</b> Ctrl+Shift+O, “Import and Backup”, “Export Bookmarks to HTML”.</p>
+          <p><b>Safari:</b> the File menu, “Export”, “Bookmarks”.</p>
+        </details>
+        <input type="file" id="import-file" accept=".html,.htm,.csv,.xls,.xlsx,.tsv" />
         <div id="import-upload-error" class="form-error" hidden></div>
       </div>
 
       <!-- Step 2: column mapping + preview -->
       <div id="import-step-map" hidden>
-        <p class="import-hint">Map your file columns to bookmark fields. Only Name and URL are required.</p>
+        <p class="import-hint" id="import-map-hint">Map your file columns to bookmark fields. Only Name and URL are required.</p>
         <div class="import-mapping" id="import-mapping"></div>
 
         <h3>Preview <span id="import-row-count" class="import-count"></span></h3>
@@ -146,7 +161,7 @@
     <button type="button" id="toast-action" class="toast-action" hidden>Undo</button>
   </div>
 
-  <script src="/papa-login/bar.js?v=2" defer></script>
+  <script src="/papa-login/bar.js?v=3" defer></script>
   <script src="/app.js"></script>
 </body>
 </html>

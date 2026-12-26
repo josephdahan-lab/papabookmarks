@@ -16,3 +16,6 @@ export_config.json
 
 # Upload temp
 .uploads/
+
+# Everybody’s own list
+data/

@@ -15,14 +15,14 @@ const PKG = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'ut
 const VERSION = PKG.version;
 
 const PORT = parseInt(process.env.PORT || '6001', 10);
-const BOOKMARKS_FILE = path.join(__dirname, 'bookmarks.json');
-const TRASH_FILE = path.join(__dirname, 'trash.json');
+const DATA = process.env.PAPABOOKMARKS_DATA || path.join(__dirname, 'data'); // people/<number of the person>/bookmarks.json and trash.json
+const OLD = process.env.PAPABOOKMARKS_OLD || __dirname;                      // the one list of everybody, before 3.0
 const EXPORT_CONFIG_FILE = path.join(__dirname, 'export_config.json');
 const EXPORT_SCRIPT = path.join(__dirname, 'scripts', 'export_html.sh');
 
 // The shared login of all Papa apps (see github papalogin).
 const papa = createRequire(import.meta.url)('./papa-auth.cjs').create({
-  app: 'papabookmarks', version: VERSION,
+  app: 'papabookmarks', version: VERSION, people: true,
   view: [['POST', /^\/api\/bookmarks\/[^/]+\/click$/]],
   manage: [['*', '/admin.html'], ['*', /^\/api\/admin\//]],
   features: [
@@ -109,42 +109,6 @@ function guessTopic(url, title) {
   }
 }
 
-const DEFAULT_BOOKMARKS = [
-  {
-    id: 'b1',
-    title: 'PapaStuff',
-    url: 'http://precision',
-    tags: ['home', 'papa'],
-    notes: 'App launcher / landing page',
-    source: 'precision',
-    topic: 'self-hosted',
-    clicks: 0,
-    createdAt: '2026-01-01T00:00:00.000Z'
-  },
-  {
-    id: 'b2',
-    title: 'Immich',
-    url: 'http://precision:2283',
-    tags: ['photos', 'papa'],
-    notes: '',
-    source: 'precision',
-    topic: 'photos',
-    clicks: 0,
-    createdAt: '2026-01-01T00:00:00.000Z'
-  },
-  {
-    id: 'b3',
-    title: 'Jellyfin',
-    url: 'http://precision:8096',
-    tags: ['media', 'papa'],
-    notes: '',
-    source: 'precision',
-    topic: 'media',
-    clicks: 0,
-    createdAt: '2026-01-01T00:00:00.000Z'
-  }
-];
-
 function migrateBookmark(b) {
   if (!b.source) b.source = guessSource(b.url);
   if (!b.topic) b.topic = guessTopic(b.url, b.title);
@@ -152,54 +116,28 @@ function migrateBookmark(b) {
   return b;
 }
 
-function loadBookmarks() {
-  try {
-    if (!fs.existsSync(BOOKMARKS_FILE)) {
-      saveBookmarks(DEFAULT_BOOKMARKS);
-      return DEFAULT_BOOKMARKS;
-    }
-    const parsed = JSON.parse(fs.readFileSync(BOOKMARKS_FILE, 'utf8'));
-    if (!Array.isArray(parsed)) return DEFAULT_BOOKMARKS;
+/* ---------- Everybody's own list and trash bin ---------- */
 
-    let migrated = false;
-    for (const b of parsed) {
-      if (!b.source || !b.topic || b.clicks === undefined) {
-        migrateBookmark(b);
-        migrated = true;
-      }
-    }
-    if (migrated) saveBookmarks(parsed);
-    return parsed;
-  } catch (err) {
-    console.error('Failed to load bookmarks:', err);
-    return DEFAULT_BOOKMARKS;
-  }
+// Nothing here yet is an empty list. A damaged file is an error: starting over with an empty list would lose everything.
+function readList(who, name) {
+  papa.adopt(DATA, who, dir => {
+    for (const f of ['bookmarks.json', 'trash.json']) if (fs.existsSync(path.join(OLD, f)) && !fs.existsSync(path.join(dir, f))) { fs.copyFileSync(path.join(OLD, f), path.join(dir, f)); fs.chmodSync(path.join(dir, f), 0o600); }
+  });
+  let text;
+  try { text = fs.readFileSync(path.join(papa.place(DATA, who), name), 'utf8'); } catch (err) { if (err.code === 'ENOENT') return []; throw err; }
+  const list = JSON.parse(text);
+  if (!Array.isArray(list)) throw new Error(`${name} is not a list`);
+  return list;
 }
-
-function saveBookmarks(bookmarks) {
-  const tmp = `${BOOKMARKS_FILE}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(bookmarks, null, 2));
-  fs.renameSync(tmp, BOOKMARKS_FILE);
+function writeList(who, name, list) {
+  const file = path.join(papa.home(DATA, who), name);
+  fs.writeFileSync(`${file}.tmp`, JSON.stringify(list, null, 2), { mode: 0o600 });
+  fs.renameSync(`${file}.tmp`, file);
 }
-
-/* ---------- Trash bin ---------- */
-
-function loadTrash() {
-  try {
-    if (!fs.existsSync(TRASH_FILE)) return [];
-    const parsed = JSON.parse(fs.readFileSync(TRASH_FILE, 'utf8'));
-    return Array.isArray(parsed) ? parsed : [];
-  } catch (err) {
-    console.error('Failed to load trash:', err);
-    return [];
-  }
-}
-
-function saveTrash(trash) {
-  const tmp = `${TRASH_FILE}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(trash, null, 2));
-  fs.renameSync(tmp, TRASH_FILE);
-}
+const loadBookmarks = req => readList(req.papa, 'bookmarks.json').map(migrateBookmark);
+const saveBookmarks = (req, bookmarks) => writeList(req.papa, 'bookmarks.json', bookmarks);
+const loadTrash = req => readList(req.papa, 'trash.json');
+const saveTrash = (req, trash) => writeList(req.papa, 'trash.json', trash);
 
 // Addresses a bookmark may have. "javascript:" and "data:" ones would run in the page of whoever clicks them.
 const SCHEMES = /^(https?|ftps?|sftp|ssh|smb|nfs|rtsp|vnc|rdp):$/;
@@ -299,8 +237,12 @@ app.use('/api/import/commit', express.json({ limit: '10mb' })); // all rows of t
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
+// What PapaLogin shows on somebody's profile, and their part of "Download everything".
+app.get('/api/mine', (req, res) => res.json({ counts: [[loadBookmarks(req).length, 'bookmark', 'bookmarks']] }));
+app.get('/api/mine/export', (req, res) => res.json({ app: 'PapaBookmarks', bookmarks: loadBookmarks(req), trash: loadTrash(req) }));
+
 app.get('/api/bookmarks', (req, res) => {
-  res.json(loadBookmarks());
+  res.json(loadBookmarks(req));
 });
 
 app.post('/api/bookmarks', (req, res) => {
@@ -314,9 +256,9 @@ app.post('/api/bookmarks', (req, res) => {
     createdAt: new Date().toISOString()
   };
 
-  const bookmarks = loadBookmarks();
+  const bookmarks = loadBookmarks(req);
   bookmarks.push(created);
-  saveBookmarks(bookmarks);
+  saveBookmarks(req, bookmarks);
   res.status(201).json(created);
 });
 
@@ -324,36 +266,35 @@ app.put('/api/bookmarks/:id', (req, res) => {
   const { bookmark, error } = validate(req.body);
   if (error) return res.status(400).json({ error });
 
-  const bookmarks = loadBookmarks();
+  const bookmarks = loadBookmarks(req);
   const index = bookmarks.findIndex(b => b.id === req.params.id);
   if (index === -1) return res.status(404).json({ error: 'not found' });
 
   const updated = { ...bookmarks[index], ...bookmark };
   bookmarks[index] = updated;
-  saveBookmarks(bookmarks);
+  saveBookmarks(req, bookmarks);
   res.json(updated);
 });
 
 app.post('/api/bookmarks/:id/click', (req, res) => {
-  const bookmarks = loadBookmarks();
+  const bookmarks = loadBookmarks(req);
   const bm = bookmarks.find(b => b.id === req.params.id);
   if (!bm) return res.status(404).json({ error: 'not found' });
 
   bm.clicks = (bm.clicks || 0) + 1;
-  saveBookmarks(bookmarks);
+  saveBookmarks(req, bookmarks);
   res.json({ clicks: bm.clicks });
 });
 
 app.delete('/api/bookmarks/:id', (req, res) => {
-  const bookmarks = loadBookmarks();
+  const bookmarks = loadBookmarks(req);
   const target = bookmarks.find(b => b.id === req.params.id);
   if (!target) return res.status(404).json({ error: 'not found' });
 
-  saveBookmarks(bookmarks.filter(b => b.id !== req.params.id));
-
-  const trash = loadTrash().filter(b => b.id !== target.id);
+  const trash = loadTrash(req).filter(b => b.id !== target.id);
   trash.unshift({ ...target, deletedAt: new Date().toISOString() });
-  saveTrash(trash);
+  saveTrash(req, trash);
+  saveBookmarks(req, bookmarks.filter(b => b.id !== req.params.id));
 
   res.json({ ok: true });
 });
@@ -361,55 +302,80 @@ app.delete('/api/bookmarks/:id', (req, res) => {
 /* ---------- Trash bin API ---------- */
 
 app.get('/api/trash', (req, res) => {
-  res.json(loadTrash());
+  res.json(loadTrash(req));
 });
 
 app.post('/api/trash/:id/restore', (req, res) => {
-  const trash = loadTrash();
+  const trash = loadTrash(req);
   const index = trash.findIndex(b => b.id === req.params.id);
   if (index === -1) return res.status(404).json({ error: 'not found' });
 
   const [entry] = trash.splice(index, 1);
-  saveTrash(trash);
   delete entry.deletedAt;
 
-  const bookmarks = loadBookmarks();
+  const bookmarks = loadBookmarks(req);
   if (!bookmarks.some(b => b.id === entry.id)) {
     bookmarks.push(entry);
-    saveBookmarks(bookmarks);
+    saveBookmarks(req, bookmarks);
   }
+  saveTrash(req, trash);
   res.json(entry);
 });
 
 app.delete('/api/trash/:id', (req, res) => {
-  const trash = loadTrash();
+  const trash = loadTrash(req);
   const remaining = trash.filter(b => b.id !== req.params.id);
   if (remaining.length === trash.length) return res.status(404).json({ error: 'not found' });
 
-  saveTrash(remaining);
+  saveTrash(req, remaining);
   res.json({ ok: true });
 });
 
 app.post('/api/trash/empty', (req, res) => {
-  saveTrash([]);
+  saveTrash(req, []);
   res.json({ ok: true });
 });
 
 /* ---------- Import ---------- */
+
+// The file a browser makes with "Export bookmarks" (Chrome, Edge, Firefox and Safari all make the same kind).
+const plainText = t => t.replace(/<[^>]*>/g, '').replace(/&#(x?)([0-9a-f]+);/gi, (all, x, n) => { try { return String.fromCodePoint(parseInt(n, x ? 16 : 10)); } catch { return all; } })
+  .replace(/&(lt|gt|quot|apos|nbsp|amp);/g, (all, n) => ({ lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', amp: '&' })[n]).trim();
+function browserRows(text) {
+  const rows = [], folders = [];
+  let next = '';
+  for (const m of text.matchAll(/<H3([^>]*)>([^<]*)<\/H3>|<DL\b|<\/DL>|<A\s([^>]*)>([^<]*)<\/A>/gi)) {
+    const tag = m[0].slice(0, 4).toLowerCase();
+    // the outer folders ("Bookmarks bar") say nothing about what is in them
+    if (tag.startsWith('<h3')) next = /PERSONAL_TOOLBAR_FOLDER|UNFILED_BOOKMARKS_FOLDER/i.test(m[1]) || /^(other|mobile) bookmarks$/i.test(m[2]) ? '' : plainText(m[2]);
+    else if (tag.startsWith('<dl')) { folders.push(next); next = ''; }
+    else if (tag === '</dl') folders.pop();
+    else {
+      const at = n => plainText((m[3].match(new RegExp(`\\b${n}\\s*=\\s*"([^"]*)"`, 'i')) || [])[1] || ''), url = at('HREF');
+      if (/^https?:/i.test(url)) rows.push({ Name: plainText(m[4]) || url, URL: url, Topic: folders.filter(Boolean).pop() || '', Tags: at('TAGS') });
+    }
+  }
+  return rows;
+}
 
 app.post('/api/import/preview', upload.single('file'), (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'no file uploaded' });
 
   try {
     const file = fs.readFileSync(req.file.path);
+    fs.unlinkSync(req.file.path);
     // Excel files start with PK or D0 CF; anything else is text (CSV), where accents need to be read as UTF-8
+    const start = file.subarray(0, 2000).toString('utf8');
+    if (/NETSCAPE-Bookmark-file|<DL[>\s]/i.test(start)) {
+      const rows = browserRows(file.toString('utf8'));
+      if (!rows.length) return res.status(400).json({ error: 'There are no bookmarks in this file.' });
+      return res.json({ columns: ['Name', 'URL', 'Topic', 'Tags'], rows, totalRows: rows.length, browser: true });
+    }
     const isExcel = file[0] === 0x50 && file[1] === 0x4b || file[0] === 0xd0 && file[1] === 0xcf;
     const workbook = isExcel ? XLSX.read(file) : XLSX.read(file.toString('utf8'), { type: 'string' });
     const sheetName = workbook.SheetNames[0];
     const sheet = workbook.Sheets[sheetName];
     const rows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
-
-    fs.unlinkSync(req.file.path);
 
     if (!rows.length) return res.status(400).json({ error: 'file is empty or has no data rows' });
 
@@ -427,7 +393,7 @@ app.post('/api/import/commit', (req, res) => {
   const { rows, mapping } = req.body;
   if (!Array.isArray(rows) || !mapping || typeof mapping !== 'object') return res.status(400).json({ error: 'rows and mapping are required' });
 
-  const bookmarks = loadBookmarks();
+  const bookmarks = loadBookmarks(req);
   const existingUrls = new Set(bookmarks.map(b => b.url));
   let imported = 0;
   let skipped = 0;
@@ -464,7 +430,7 @@ app.post('/api/import/commit', (req, res) => {
     imported++;
   }
 
-  saveBookmarks(bookmarks);
+  saveBookmarks(req, bookmarks);
   res.json({ imported, skipped, total: bookmarks.length });
 });
 
@@ -488,7 +454,7 @@ function sheetOf(bookmarks) {
 }
 
 app.get('/api/export/csv', (req, res) => {
-  const { ws } = sheetOf(loadBookmarks());
+  const { ws } = sheetOf(loadBookmarks(req));
   const csv = XLSX.utils.sheet_to_csv(ws);
   res.setHeader('Content-Type', 'text/csv');
   res.setHeader('Content-Disposition', 'attachment; filename="bookmarks.csv"');
@@ -496,7 +462,7 @@ app.get('/api/export/csv', (req, res) => {
 });
 
 app.get('/api/export/xlsx', (req, res) => {
-  const { wb } = sheetOf(loadBookmarks());
+  const { wb } = sheetOf(loadBookmarks(req));
   const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   res.setHeader('Content-Disposition', 'attachment; filename="bookmarks.xlsx"');
@@ -504,7 +470,7 @@ app.get('/api/export/xlsx', (req, res) => {
 });
 
 app.get('/api/export/json', (req, res) => {
-  const bookmarks = loadBookmarks();
+  const bookmarks = loadBookmarks(req);
   res.setHeader('Content-Type', 'application/json');
   res.setHeader('Content-Disposition', 'attachment; filename="bookmarks.json"');
   res.json(bookmarks);
@@ -513,7 +479,7 @@ app.get('/api/export/json', (req, res) => {
 /* ---------- Admin / backup config ---------- */
 
 app.get('/api/admin/info', (req, res) => {
-  const bookmarks = loadBookmarks();
+  const bookmarks = loadBookmarks(req);
   const sources = new Set(bookmarks.map(b => b.source).filter(Boolean));
   const topics = new Set(bookmarks.map(b => b.topic || 'general'));
   const tags = new Set(bookmarks.flatMap(b => b.tags || []));
@@ -533,7 +499,8 @@ app.get('/api/admin/info', (req, res) => {
       topics: topics.size,
       tags: tags.size,
       clicks,
-      trashed: loadTrash().length,
+      trashed: loadTrash(req).length,
+      people: fs.existsSync(path.join(DATA, 'people')) ? fs.readdirSync(path.join(DATA, 'people')).length : 0,
     },
   });
 });
@@ -586,6 +553,13 @@ app.get('/api/admin/export-log', (req, res) => {
   } catch {
     res.json({ log: '' });
   }
+});
+
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  const mine = err.status && err.status < 500 || err.name === 'MulterError';
+  if (!mine) console.error(req.method, req.path, err.message);
+  res.status(mine ? err.status || 400 : 500).json({ error: mine ? err.message : 'Your bookmarks can’t be read right now. Nothing was changed.' });
 });
 
 app.listen(PORT, () => {

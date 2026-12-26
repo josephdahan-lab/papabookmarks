@@ -162,7 +162,7 @@
 
     <!-- Stats -->
     <div class="admin-card">
-      <h2>Overview</h2>
+      <h2>Your bookmarks</h2>
       <div class="stats-grid" id="stats-grid">
         <div class="stat-card"><div class="stat-val" id="stat-total">-</div><div class="stat-label">Bookmarks</div></div>
         <div class="stat-card"><div class="stat-val" id="stat-sources">-</div><div class="stat-label">Sources</div></div>
@@ -171,6 +171,7 @@
         <div class="stat-card"><div class="stat-val" id="stat-clicks">-</div><div class="stat-label">Total Clicks</div></div>
         <div class="stat-card"><div class="stat-val" id="stat-trashed">-</div><div class="stat-label">In Trash</div></div>
       </div>
+      <p class="import-hint" id="people-line"></p>
     </div>
 
     <!-- Backup settings -->
@@ -178,7 +179,7 @@
       <h2>Backup Settings</h2>
 
       <div class="field">
-        <label for="cfg-dest">Export destination path</label>
+        <label for="cfg-dest">Export destination path (each person gets a folder in it)</label>
         <input id="cfg-dest" type="text" placeholder="/nas/Backup/Bookmarks" />
       </div>
 
@@ -225,7 +226,7 @@
 
   </div>
 
-  <script src="/papa-login/bar.js?v=2" defer></script>
+  <script src="/papa-login/bar.js?v=3" defer></script>
   <script>
     const themeBtn = document.getElementById('theme-btn');
 
@@ -287,6 +288,7 @@
       document.getElementById('stat-tags').textContent = s.tags;
       document.getElementById('stat-clicks').textContent = s.clicks;
       document.getElementById('stat-trashed').textContent = s.trashed;
+      document.getElementById('people-line').textContent = `${s.people} ${s.people === 1 ? 'person has' : 'people have'} a list here. Everybody sees only their own.`;
     }
 
     // Load config

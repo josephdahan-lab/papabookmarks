@@ -7,7 +7,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 CONFIG_FILE="$PROJECT_DIR/export_config.json"
 
-BOOKMARKS_FILE="$PROJECT_DIR/bookmarks.json"   # read directly: works with the app or the login service down
+DATA_DIR="${PAPABOOKMARKS_DATA:-$PROJECT_DIR/data}"   # read directly: works with the app or the login service down
 EXPORT_DIR="/nas/Backup/Bookmarks"
 KEEP_DAYS=30
 
@@ -18,11 +18,25 @@ fi
 
 mkdir -p "$EXPORT_DIR"
 
-[ -r "$BOOKMARKS_FILE" ] || { echo "ERROR: cannot read $BOOKMARKS_FILE" >&2; exit 1; }
+[ -d "$DATA_DIR/people" ] || { echo "ERROR: no lists in $DATA_DIR" >&2; exit 1; }
+umask 077                                          # a list is private, also in the backup
 
 EXPORT_DATE=$(date '+%Y-%m-%d %H:%M')
 
-python3 - "$BOOKMARKS_FILE" "$EXPORT_DATE" <<'PYEOF' > "$EXPORT_DIR/bookmarks.html.tmp"
+# Prints the folder name of a person: their user name, or their number when that is not known.
+folder_of() {
+  python3 - "$1" <<'PYEOF'
+import json, os, re, sys
+try:
+    name = json.load(open(os.path.join(sys.argv[1], 'who.json'), encoding='utf-8')).get('user') or ''
+except (OSError, ValueError):
+    name = ''
+print(name if re.fullmatch(r'[a-z0-9][a-z0-9._-]{0,60}', name) else os.path.basename(sys.argv[1]))
+PYEOF
+}
+
+write_html() {
+python3 - "$1" "$EXPORT_DATE" <<'PYEOF'
 import json, sys, html
 
 bookmarks = json.load(open(sys.argv[1], encoding='utf-8'))
@@ -113,13 +127,32 @@ print(f'''<!DOCTYPE html>
 </html>''')
 PYEOF
 
-mv "$EXPORT_DIR/bookmarks.html.tmp" "$EXPORT_DIR/bookmarks.html"
+}
 
-# Dated snapshot
-cp "$EXPORT_DIR/bookmarks.html" "$EXPORT_DIR/bookmarks_$(date '+%Y-%m-%d').html"
+# Everybody gets a folder of their own. A list that can't be read doesn't stop the others.
+FAILED=0
+for PERSON in "$DATA_DIR"/people/*/; do
+  PERSON="${PERSON%/}"
+  LIST="$PERSON/bookmarks.json"
+  [ -f "$LIST" ] || continue
+  TARGET="$EXPORT_DIR/$(folder_of "$PERSON")"
+  mkdir -p "$TARGET"
+  if ! write_html "$LIST" > "$TARGET/bookmarks.html.tmp"; then
+    echo "ERROR: cannot read $LIST" >&2
+    rm -f "$TARGET/bookmarks.html.tmp"
+    FAILED=1
+    continue
+  fi
+  mv "$TARGET/bookmarks.html.tmp" "$TARGET/bookmarks.html"
+
+  # Dated snapshot, and the list itself to put back after a failure
+  cp "$TARGET/bookmarks.html" "$TARGET/bookmarks_$(date '+%Y-%m-%d').html"
+  cp "$LIST" "$TARGET/bookmarks_$(date '+%Y-%m-%d').json"
+
+  COUNT=$(python3 -c 'import sys,json; print(len(json.load(open(sys.argv[1]))))' "$LIST")
+  echo "$(date '+%Y-%m-%d %H:%M:%S') — Exported $COUNT bookmarks to $TARGET"
+done
 
 # Prune old snapshots
-find "$EXPORT_DIR" -name 'bookmarks_*.html' -mtime "+$KEEP_DAYS" -delete 2>/dev/null || true
-
-COUNT=$(python3 -c 'import sys,json; print(len(json.load(open(sys.argv[1]))))' "$BOOKMARKS_FILE")
-echo "$(date '+%Y-%m-%d %H:%M:%S') — Exported $COUNT bookmarks to $EXPORT_DIR"
+find "$EXPORT_DIR" \( -name 'bookmarks_*.html' -o -name 'bookmarks_*.json' \) -mtime "+$KEEP_DAYS" -delete 2>/dev/null || true
+exit $FAILED

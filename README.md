@@ -1,10 +1,10 @@
 # PapaBookmarks 🔖
 
-**v2.0.0** — a personal bookmark manager for the `papa*` family of self-hosted apps.
+**v3.0.0** — a personal bookmark manager for the `papa*` family of self-hosted apps.
 
 A single-page bookmark grid with live search, column filters, a trash bin,
 spreadsheet import/export, a nightly HTML backup, and a dark/light theme.
-Bookmarks are stored in a flat `bookmarks.json` file — no database, no accounts.
+Everybody has a list of their own, stored in a flat `bookmarks.json` file — no database.
 
 ## Quick start
 
@@ -32,6 +32,9 @@ PORT=6002 ./start.sh
 
 ## Features
 
+- **A list per person** — nobody sees the bookmarks of somebody else, not even an
+  administrator. A new list is empty; *Bring them from my browser* reads the
+  bookmarks file that Chrome, Firefox, Edge and Safari can export
 - **Card grid** of bookmarks, each linking out in a new tab
 - **Live search** across titles, URLs, and notes
 - **Column filters** — a dropdown per column (Source, Topic, Tags). Each defaults
@@ -59,6 +62,11 @@ The front end is a client of a small JSON API, which you can also drive directly
 | `POST`   | `/api/trash/:id/restore` | —                           | restored bookmark    |
 | `DELETE` | `/api/trash/:id`     | —                               | `{ok: true}`         |
 | `POST`   | `/api/trash/empty`   | —                               | `{ok: true}`         |
+| `GET`    | `/api/mine`          | —                               | how many bookmarks you have |
+| `GET`    | `/api/mine/export`   | —                               | your bookmarks and your trash |
+
+Every route works on the list of the person who is logged in. The id of a bookmark of
+somebody else is answered with `404`, like one that doesn't exist.
 
 `title` and a parseable `url` are required; a bad one returns `400` with a reason.
 Unknown ids return `404`. `id` and `createdAt` are server-assigned and preserved
@@ -82,28 +90,25 @@ The `/admin` page is backed by a few more routes:
 | `GET`  | `/api/admin/export-log`  | tail of `export.log`                               |
 
 `/api/admin/info` reports the running `version` (from `package.json`), the server
-`host`, and live counts — `bookmarks`, `sources`, `topics`, `tags`, `clicks`, and
-items `trashed`.
-
-Example:
-
-```bash
-curl -X POST http://localhost:6001/api/bookmarks \
-  -H 'Content-Type: application/json' \
-  -d '{"title":"Hacker News","url":"news.ycombinator.com","tags":["news"],"notes":"daily"}'
-```
+`host`, and counts for all people together. It shows no titles and no addresses.
 
 ## Storage
 
-Bookmarks live in `bookmarks.json` beside `server.js`, written atomically (temp file
-+ rename) so an interrupted save can't truncate the file. It's gitignored: the server
-seeds a starter set on first launch.
+`data/people/<number>/` holds one person's `bookmarks.json` and `trash.json`; the number comes
+from PapaLogin and never changes, and `who.json` says whose it is. Files are written
+atomically (temp file + rename), and a file that can't be read is an error, never an empty
+list. `bookmarks.json` and `trash.json` next to `server.js` are from version 2: they were
+copied once to the first administrator (`data/adopted.json`) and are not used any more.
+
+The nightly export (`scripts/export_html.sh`) writes `<destination>/<user name>/bookmarks.html`
+(any browser can import it) and `bookmarks.json`, readable by the server's user only.
 
 ## Security
 
-There is no authentication, and the server binds all interfaces. That's fine on a
-trusted home network — the same posture as the other `papa*` apps — but don't expose
-it to the public internet as-is.
+People log in with [PapaLogin](https://github.com/josephdahan-lab/papalogin), the shared login of
+the `papa*` apps: *look only* reads, *use* changes, *manage* opens the admin page. Without its
+key file (`~/.config/papalogin/papabookmarks.json`) nobody can come in. The connection is plain
+HTTP, so don't expose it to the public internet as-is.
 
 ## Layout
 
@@ -117,7 +122,7 @@ public/
   style.css        Theme variables, grid, cards
   app.js           Fetch client, rendering, filtering
   admin.html       Admin page — system info, stats, backup config
-bookmarks.json     Runtime data (gitignored)
-trash.json         Deleted bookmarks, pending restore or purge (gitignored)
+data/people/       One folder per person: bookmarks and trash (gitignored)
+papa-auth.cjs      Shared login (copied from PapaLogin, change it there)
 export_config.json Backup destination / schedule (gitignored; seeded with defaults)
 ```
